@@ -1,0 +1,24 @@
+# Build output (created by scripts/build-apk.sh)
+web/index.html
+android/app/src/main/assets/www/
+pos-phone.apk
+
+# Gradle and Android Studio
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/
+*.iml
+
+# Signing material and secrets: never commit these
+*.p12
+*.jks
+*.keystore
+.env
+.env.*
+
+# Misc
+.DS_Store
+node_modules/

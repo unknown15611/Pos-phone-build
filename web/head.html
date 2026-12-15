@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ur"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mobile Shop POS</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6feb">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!--
+ Firestore rules (Firebase console > Firestore > Rules): ye poore rules paste karein. firestore.rules file mein bhi yahi hai.
+ Owner ki email "allowed" collection mein (chhote huruf mein) ek doc ki tarah honi chahiye.
+ rules_version = '2';
+ service cloud.firestore { match /databases/{database}/documents {
+   function signedIn() { return request.auth != null; }
+   function isOwnerEmail() { return signedIn() && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email)); }
+   function isActiveStaff(uid) { return signedIn() && exists(/databases/$(database)/documents/shops/$(uid)/staff/$(request.auth.token.email)) && get(/databases/$(database)/documents/shops/$(uid)/staff/$(request.auth.token.email)).data.active != false; }
+   function canUse(uid) { return (request.auth.uid == uid && isOwnerEmail()) || isActiveStaff(uid); }
+   match /allowed/{email} { allow read, write: if false; }
+   match /staffIndex/{email} {
+     allow read: if signedIn() && request.auth.token.email == email;
+     allow create, update: if signedIn() && isOwnerEmail() && request.resource.data.shopUid == request.auth.uid;
+     allow delete: if signedIn() && resource.data.shopUid == request.auth.uid;
+   }
+   match /shops/{uid} {
+     allow read: if canUse(uid);
+     allow create, update: if signedIn() && request.auth.uid == uid && isOwnerEmail();
+   }
+   match /shops/{uid}/staff/{email} {
+     allow read: if signedIn() && (request.auth.token.email == email || (request.auth.uid == uid && isOwnerEmail()));
+     allow create, update, delete: if signedIn() && request.auth.uid == uid && isOwnerEmail();
+   }
+   match /shops/{uid}/{coll}/{doc} {
+     allow read, write: if canUse(uid) && coll != 'staff';
+   }
+ } }
+-->
+<style>
+:root{--bg:#fff8f0;--card:#fff;--ink:#1f2937;--mut:#5b6472;--acc:#c2410c;--bad:#b91c1c;--ok:#15803d;--gold:#f59e0b;--line:#f1dcc9}
+@media (prefers-color-scheme:dark){:root{--bg:#171210;--card:#241c18;--ink:#f5ede6;--mut:#b8a898;--acc:#fb923c;--ok:#4ade80;--gold:#fbbf24;--line:#3a2e27}}
+.cheer{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ok);color:#fff;padding:12px 18px;border-radius:999px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:9999;pointer-events:none;animation:cheerIn .4s ease both}
+@keyframes cheerIn{from{opacity:0;transform:translate(-50%,20px) scale(.9)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@media (prefers-reduced-motion:reduce){.cheer{animation:none}}
+*{box-sizing:border-box}
+body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--acc);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px;background:var(--card);border-bottom:1px solid var(--line)}
+main{padding:12px;max-width:900px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;overflow-x:auto}
+input,select,button,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);max-width:100%}
+button{background:var(--acc);color:#fff;border:0;cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.5}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.hbtn{background:#fff;color:var(--acc);padding:4px 10px;font-size:12px}
+.w{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input,.row>select{flex:1 1 130px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+td button{white-space:normal}
+td .row{gap:4px}
+.mut{color:var(--mut);font-size:13px}
+.low{color:var(--bad);font-weight:600}
+.good{color:#2e7d32;font-weight:600}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;margin:2px 4px 2px 0}
+.thumb{width:44px;height:44px;object-fit:cover;border-radius:6px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:12px;z-index:50}
+#modal .box{background:var(--card);color:var(--ink);border-radius:12px;padding:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto}
+pre{white-space:pre-wrap;font:13px ui-monospace,monospace}
+.rcpt{font:12px/1.35 ui-monospace,Consolas,monospace;color:#000;background:#fff;margin:0 auto;padding:4px}
+.rcpt.p80{width:72mm}
+.rcpt.p58{width:50mm}
+.rcpt.a4{width:auto;font-size:13px}
+.rcpt hr{border:0;border-top:1px dashed #000;margin:4px 0}
+.rcpt .r{display:flex;justify-content:space-between;gap:6px}
+.rcpt .c{text-align:center}
+.lblsheet{display:grid;grid-template-columns:repeat(3,63.5mm);gap:0}
+.lbl{box-sizing:border-box;display:flex;align-items:center;gap:1mm;padding:1mm;overflow:hidden;background:#fff;color:#000;font:7pt/1.15 Arial,sans-serif;margin:0}
+.lbl.t50{width:50mm;height:30mm}
+.lbl.t40{width:40mm;height:25mm}
+.lbl.a4{width:63.5mm;height:38mm}
+.lbl.sh{width:90mm;height:30mm}
+.lbl.sh svg{width:24mm;height:24mm}
+.lbl.sh .pr{font-size:14pt}
+.lbl .old{color:#666;font-weight:400;font-size:8pt}
+.lbl svg{flex:0 0 auto;display:block}
+.lbl.t50 svg{width:24mm;height:24mm}
+.lbl.t40 svg{width:19mm;height:19mm}
+.lbl.a4 svg{width:30mm;height:30mm}
+.lbl .tx{min-width:0;flex:1;overflow:hidden}
+.lbl .nm{font-weight:700;font-size:7.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbl .pr{font-size:9pt;font-weight:700}
+.lblprev{display:flex;flex-wrap:wrap;gap:6px}
+.loc{font-size:12px;color:var(--mut)}
+.loc-btn{padding:2px 6px;font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid #d8cdf0;border-radius:999px;padding:4px 10px;background:#fff;color:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:#7c3aed;color:#fff;border-color:#7c3aed}
+.chip.on .mut{color:#ede9fe}
+.lblprev .lbl{border:1px dashed var(--line)}
+body.disp header{display:none}
+body.disp .dsp{font-size:20px;padding:16px;min-height:100vh}
+.dsp .big{font-size:44px;font-weight:700}
+@media print{
+  :root{--bg:#fff;--card:#fff;--ink:#000;--mut:#333;--line:#fff}
+  body{background:#fff;color:#000}
+  header,#app{display:none!important}
+  #modal{position:static!important;display:block!important;background:#fff;padding:0}
+  #modal .box{box-shadow:none;max-height:none;overflow:visible;padding:0;max-width:none;background:#fff;color:#000;border-radius:0}
+  #modal button,#modal a,#modal .row{display:none!important}
+  .lbl{border:0}
+  .lbl.t50,.lbl.t40,.lbl.sh{page-break-after:always}
+  .lbl.t50:last-child,.lbl.t40:last-child,.lbl.sh:last-child{page-break-after:auto}
+  @page{margin:8mm}
+}
+</style></head><body>
+<header><b id="title">Mobile Shop POS</b><span style="display:flex;gap:8px;align-items:center"><span id="status" style="font-size:12px"></span><button class="hbtn" onclick="logOut()">Log out</button></span></header>
+<div id="app"><div class="card" style="margin:12px">Load ho raha hai...</div></div>
+<div id="modal"><div class="box"><div id="mbody"></div><div style="margin-top:10px;text-align:right"><button class="ghost" onclick="closeModal()">Band karein</button></div></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>

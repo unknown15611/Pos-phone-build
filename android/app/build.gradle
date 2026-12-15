@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing: CI passes a keystore through KEYSTORE_PATH (see scripts/build-apk.sh).
+// Without one, the release APK is signed with the debug key so it still installs.
+def releaseKeystore = System.getenv('KEYSTORE_PATH')
+def hasReleaseKey = releaseKeystore != null && releaseKeystore.trim() != '' && new File(releaseKeystore).exists()
+
+android {
+    namespace 'com.posphone.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.posphone.app'
+        minSdk 24
+        targetSdk 34
+        versionCode(Integer.parseInt(System.getenv('VERSION_CODE') ?: '1'))
+        versionName(System.getenv('VERSION_NAME') ?: '1.0')
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile(new File(releaseKeystore))
+                storeType('pkcs12')
+                storePassword(System.getenv('KEYSTORE_PASSWORD'))
+                keyAlias(System.getenv('KEY_ALIAS'))
+                keyPassword(System.getenv('KEY_PASSWORD'))
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig(hasReleaseKey ? signingConfigs.release : signingConfigs.debug)
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// No extra libraries: MainActivity serves the bundled web files itself.
