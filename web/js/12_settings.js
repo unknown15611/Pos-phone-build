@@ -3,7 +3,7 @@ function vSet() {
   if (!can("set")) return `<div class="card">Settings sirf owner ke liye hain.</div>`;
   const s = S.shop || {}, cfg = shopCfg(), pay = cfg.pay, k = devKeys();
   const sel = (v, cur) => (String(cur) === v ? "selected" : "");
-  return catSetHtml() + viewSetHtml() + demoCardHtml() + evCardHtml() + shSetHtml() + catSetCardHtml() + licCardHtml() + licSyncCardHtml() +`<div class="card"><b>Dukaan ki maloomat</b>
+  return catSetHtml() + viewSetHtml() + demoCardHtml() + evCardHtml() + shSetHtml() + catSetCardHtml() + licCardHtml() + licSyncCardHtml() + consentCardHtml() +`<div class="card"><b>Dukaan ki maloomat</b>
       <div class="row" style="margin-top:6px"><input id="sn" placeholder="Dukaan ka naam" value="${esc(s.name || "")}"><input id="sa" placeholder="Address" value="${esc(s.address || "")}"></div>
       <div class="row" style="margin-top:8px"><input id="sntn" placeholder="NTN" value="${esc(s.ntn || "")}"><input id="sstrn" placeholder="STRN" value="${esc(s.strn || "")}">
       <input id="stax" type="number" placeholder="Sales tax %" value="${esc(s.taxRate ?? 18)}"></div>
@@ -36,7 +36,7 @@ function vSet() {
       ${profiles().map(p => `<div class="row" style="margin-top:6px"><span style="flex:1">${esc(p.name)}${currentProfile && p.id === currentProfile.id ? " (abhi chal raha)" : ""}</span>
         ${currentProfile && p.id === currentProfile.id ? "" : `<button class="ghost" onclick="switchProfile('${p.id}')">Switch</button>`}
         <button class="ghost" onclick="removeProfile('${p.id}')">Remove</button></div>`).join("") || `<p class="mut">Koi profile saved nahi. Default config use ho raha hai.</p>`}
-      <div class="row" style="margin-top:10px"><button onclick="showCode()">Config code (doosre device ke liye)</button><button class="ghost" onclick="newShop()">Naya shop add karein</button></div></div>`;
+      <div class="row" style="margin-top:10px"><button onclick="showCode()">Doosra device jodein (QR / code)</button><button class="ghost" onclick="newShop()">Naya shop add karein</button></div></div>`;
 }
 function saveSettings() {
   if (ROLE !== "owner") return;

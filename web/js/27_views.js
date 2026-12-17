@@ -23,7 +23,7 @@ function gvCss() {
 .gv-tap{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;margin:0;padding:0;background:transparent;color:var(--ink);border:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .gv-card .thumb{width:100%;height:auto;aspect-ratio:1/1}
 .gv-nm{font-weight:600;overflow-wrap:anywhere}
-.gv-badge{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--bad);color:#fff;font-size:12px}
+.gv-badge{font-size:12px;font-weight:600;color:var(--bad)}
 .gv-panel summary{cursor:pointer;font-weight:600}
 .gv-scroll{max-height:45vh;overflow:auto;margin-top:8px}
 .gv-sec{margin:10px 0 6px;color:var(--mut);font-size:13px;font-weight:600}

@@ -15,7 +15,9 @@ function removeProfile(id) {
 }
 function showCode() {
   lastCopy = encodeCfg(currentProfile.config);
-  showModal(`<b>Config code</b><p class="mut">Ye code doosre device par "Ya doosre device ka config code" mein paste karein. Ye code kisi ko na dikhayein.</p>
+  showModal(`<b>Doosra device jodein</b><p class="mut">Doosre device (PC ya naye mobile) par app kholein, "Ya doosre device ka config code" mein ye code paste karein, phir wahi Google account se login karein. Ye code kisi ko na dikhayein.</p>
+    <div style="max-width:240px;margin:8px auto;background:#fff;padding:6px;border-radius:8px">${qrSvg(lastCopy)}</div>
+    <p class="mut">QR: doosre phone ke camera ya Google Lens se scan karke text copy karein, ya code copy karke paste karein.</p>
     <pre>${esc(lastCopy)}</pre><button class="ghost" onclick="copyLast()">Copy</button>`);
 }
 function newShop() { stopSync(); uid = null; renderSetup(); }

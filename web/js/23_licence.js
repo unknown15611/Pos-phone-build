@@ -2,6 +2,9 @@
 // LIC_PUB: vendor ki public key (vendor/licence_admin.html se copy karein). Private key sirf vendor ke paas rehti hai.
 const LIC_PUB = "PASTE_LICENCE_PUBLIC_KEY";
 const LIC_TRIAL_DAYS = 90, LIC_WARN_DAYS = 7, LIC_DAY = 86400000;
+// ABHI: software sab ke liye free hai. Licence on karne ka switch Oracle (licence project) ke config/global doc mein enforce:true hai.
+// Wo flag pos_lic_remote mein cache hota hai (offline bhi chalta hai). Default band: koi wall, banner ya trial count nahi.
+const LIC_ENFORCE_DEFAULT = false;
 let LIC = { mode: "pending", active: true, warn: false, exp: null, days: 0, shop: "", err: "" };
 let licPub = null;
 function b64uBytes(s) { let t = String(s).replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; return Uint8Array.from(atob(t), c => c.charCodeAt(0)); }
@@ -37,8 +40,14 @@ function licTouchDay() {
     return days.length;
   } catch (e) { return 0; }
 }
+// Licence on hai ya nahi: pehle remote flag (pos_lic_remote, Oracle se), warna LIC_ENFORCE_DEFAULT
+function licEnforced() {
+  const r = lsGet("pos_lic_remote", null);
+  return r && typeof r.enforce === "boolean" ? r.enforce : LIC_ENFORCE_DEFAULT;
+}
 // pehle is device ki vendor key dekhta hai, warna 90 active din ka trial
 async function licCheck() {
+  if (!licEnforced()) { LIC = { mode: "free", exp: null, shop: "", err: "", active: true, days: 0, warn: false }; return LIC; }
   let exp = null, mode = "trial", shop = "", err = "";
   const k = lsGet("pos_lic", "");
   if (k) { try { const r = await licParse(k); exp = r.exp; shop = r.shop; mode = "key"; } catch (e) { err = e.message; } }
@@ -82,6 +91,7 @@ function licWallHtml() {
 }
 // Settings ka licence card: expiry date hamesha dikhti hai, taake customer ko pata rahe
 function licCardHtml() {
+  if (!licEnforced()) return `<div class="card"><b>Licence</b><p class="mut" style="margin:6px 0">Ye software abhi sab ke liye <b>free</b> hai. Device ID: <b>${esc(devId)}</b></p></div>`;
   return `<div class="card"><b>Licence</b>
     <p class="mut" style="margin:6px 0">Mode: <b>${LIC.mode === "key" ? "vendor key" : "trial (90 active din)"}</b> · Khatam hogi: <b>${esc(licDate(LIC.exp))}</b> · Device ID: <b>${esc(devId)}</b></p>
     ${licFormHtml("lic_s")}

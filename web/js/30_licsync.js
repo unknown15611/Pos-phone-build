@@ -30,6 +30,7 @@ function licSrvSave(rec) { lsSet("pos_lsrv", rec); }
 // Server ka aakhri record (cache, offline mein bhi kaam aata hai) device ka licence badalta hai.
 // Block / suspend sab par bhaari. Warna server ki expiry lagti hai.
 function licOverlay(base) {
+  if (!licEnforced()) return base;   // free mode: server ka block ya expiry bhi lagu nahi hoti
   const s = licSrvGet();
   if (!s || s.mid !== licMid()) return base;
   if (s.status === "blocked" || s.status === "suspended") {
@@ -79,6 +80,18 @@ function licSyncListen() {
     licSyncApply();
   }, e => { licSyncErr = (e && e.message) || "licence listener band hua"; licSyncUnsub = null; });
 }
+// remote on/off flag: licence project ke config/global doc mein { enforce: true | false }. Sirf ye flag padhta hai, device ki koi maloomat nahi bhejta.
+let licCfgUnsub = null;
+function licCfgListen() {
+  if (licCfgUnsub || !licSyncDb) return;
+  licCfgUnsub = licSyncDb.collection("config").doc("global").onSnapshot(snap => {
+    const d = snap.data() || {};
+    if (typeof d.enforce !== "boolean") return;
+    const was = licEnforced();
+    lsSet("pos_lic_remote", { enforce: d.enforce });
+    if (was !== d.enforce) licSyncApply();
+  }, () => { licCfgUnsub = null; });
+}
 // pehli dafa: server par is machine ka record nahi to 90 din ka trial banta hai.
 // trialStart = pehle wala local trial (agar pehle se chal raha tha), taake local trial ka waqt zaya na ho.
 async function licEnsureTrial() {
@@ -89,13 +102,13 @@ async function licEnsureTrial() {
   const startMs = Math.min(licTrialStart(), Date.now());
   await ref.set({ mid, type: "trial", status: "active", key: "TRIAL-" + mid.slice(-6), trialStart: F.Timestamp.fromMillis(startMs), createdAt: F.FieldValue.serverTimestamp(), updatedAt: F.FieldValue.serverTimestamp() });
 }
-// shop ki maloomat (naam, address, photo, owner email, device) machines/{mid} par jaati hai. Badalne par, ya har 12 ghante.
-async function licSyncProfile(force) {
-  const u = (typeof auth !== "undefined" && auth) ? auth.currentUser : null;
-  if (!licSyncDb || !licSyncAuth || !licSyncAuth.currentUser || !u || !u.email || typeof S === "undefined" || !S.shop) return;
-  const mid = licMid();
-  const data = { mid, devId, deviceName: licDevName(), ownerEmail: u.email, shopName: S.shop.name || "", address: S.shop.address || "", photo: S.shop.photo || "", appVer: LIC_SYNC_VER, uid: licSyncAuth.currentUser.uid };
-  const h = String(licHash(JSON.stringify([data.deviceName, data.ownerEmail, data.shopName, data.address, data.photo])));
+// machines/{mid}: anonymous hissa (device ID, naam, app version) sirf usage consent par. Shop ki maloomat (naam, address, photo, owner email) sirf profile consent par. Badalne par, ya har 12 ghante.
+async function licSyncProfile(force, withPii) {
+  if (!licSyncDb || !licSyncAuth || !licSyncAuth.currentUser) return;
+  const mid = licMid(), u = (typeof auth !== "undefined" && auth) ? auth.currentUser : null;
+  const data = { mid, devId, deviceName: licDevName(), appVer: LIC_SYNC_VER, uid: licSyncAuth.currentUser.uid };
+  if (withPii && u && u.email && typeof S !== "undefined" && S.shop) Object.assign(data, { ownerEmail: u.email, shopName: S.shop.name || "", address: S.shop.address || "", photo: S.shop.photo || "" });
+  const h = String(licHash(JSON.stringify(data)));
   const fresh = Date.now() - Number(lsGet("pos_lsprofAt", 0)) < 12 * 3600000;
   if (!force && fresh && lsGet("pos_lsprof", "") === h) return;
   await licSyncDb.collection("machines").doc(mid).set(Object.assign({}, data, { lastSeen: firebase.firestore.FieldValue.serverTimestamp() }), { merge: true });
@@ -108,14 +121,48 @@ async function licSyncRun(force) {
   licSyncBusy = true;
   try {
     await licSyncConnect();
-    licSyncListen();   // listener pehle: offline ho to bhi cache se chalta hai, net aate hi khud update hota hai
-    if (!licSyncTrialDone) { await licEnsureTrial(); licSyncTrialDone = true; }
-    await licSyncProfile(!!force);
+    licCfgListen();   // remote on/off flag: sirf padhta hai, device ki koi maloomat nahi bhejta
+    // device registration (licence doc, trial) sirf licence on hone par ya owner ke usage consent par. Free mode mein kuch nahi jata.
+    if (licEnforced() || consentOn("usage")) {
+      licSyncListen();   // listener pehle: offline ho to bhi cache se chalta hai, net aate hi khud update hota hai
+      if (!licSyncTrialDone) { await licEnsureTrial(); licSyncTrialDone = true; }
+    }
+    if (consentOn("usage") || consentOn("profile")) await licSyncProfile(!!force, consentOn("profile"));
     licSyncErr = "";
   } catch (e) { licSyncErr = e && e.code === "unavailable" ? "Internet nahi hai. Net aane par khud sync hoga." : ((e && e.message) || String(e)); }
   finally { licSyncBusy = false; }
 }
 if (licSyncOn()) { licSyncRun(); setInterval(() => licSyncRun(), 60000); window.addEventListener("online", () => licSyncRun()); }
+
+// ----- Data sharing: sab OFF (default). Customer ka naam, number, bill, invoice, prescription, stock ya sales kabhi vendor ko nahi jata. -----
+function consentGet() { const c = lsGet("pos_consent", null); return c && typeof c === "object" ? c : {}; }
+function consentOn(k) { return consentGet()[k] === true; }
+function consentSet(k, v) {
+  const c = consentGet();
+  c[k] = !!v;
+  lsSet("pos_consent", c);
+  if (v) { lsSet("pos_lsprof", ""); licSyncRun(true); }
+  else licConsentApply();
+  render(true);
+}
+// consent band hone par vendor project se us ki maloomat hat jati hai (dono band = poora machine record hat jata hai)
+async function licConsentApply() {
+  try {
+    if (!licSyncDb || !licSyncAuth || !licSyncAuth.currentUser) return;
+    const ref = licSyncDb.collection("machines").doc(licMid()), F = firebase.firestore.FieldValue;
+    if (!consentOn("usage") && !consentOn("profile")) await ref.delete();
+    else if (!consentOn("profile")) await ref.set({ mid: licMid(), uid: licSyncAuth.currentUser.uid, ownerEmail: F.delete(), shopName: F.delete(), address: F.delete(), photo: F.delete() }, { merge: true });
+    lsSet("pos_lsprof", "");
+  } catch (e) { licSyncErr = (e && e.message) || String(e); }
+}
+function consentCardHtml() {
+  const ck = k => (consentOn(k) ? " checked" : "");
+  return `<div class="card"><b>Data sharing (optional)</b>
+    <p class="mut" style="margin:6px 0">Dono default mein band hain. Customers ka naam, number, bill, invoice, prescription, stock aur sales kabhi vendor ko nahi jate.</p>
+    <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox"${ck("usage")} onchange="consentSet('usage', this.checked)"><span>Anonymous usage: sirf device ID aur app version</span></label>
+    <label class="row" style="gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox"${ck("profile")} onchange="consentSet('profile', this.checked)"><span>Dukaan ki maloomat: dukaan ka naam, address, photo aur owner ka email</span></label>
+  </div>`;
+}
 
 // ----- Settings ka card -----
 function licSyncCardHtml() {
@@ -124,7 +171,7 @@ function licSyncCardHtml() {
   return `<div class="card"><b>Licence sync (real-time)</b>
     <p class="mut" style="margin:6px 0">Machine ID: <b>${esc(licFmtMid(licMid()))}</b> · Device ID: <b>${esc(devId)}</b> · Status: <b>${esc(state)}</b>${s ? ` · Server: <b>${esc(s.type)} / ${esc(s.status)}</b>` : ""}</p>
     <div class="row"><input id="ldn" class="w" placeholder="Device ka naam (jaise: Counter 1)" value="${esc(lsGet("pos_devname", ""))}"><button class="ghost" onclick="licDevNameSave()">Naam save</button></div>
-    ${can("set") ? `<div class="row" style="margin-top:8px"><span class="mut">Dukaan ki photo (admin app mein dikhegi):</span><input type="file" accept="image/*" onchange="licShopPhotoPick(this)">${shop.photo ? `<img src="${esc(shop.photo)}" alt="" style="height:44px;border-radius:8px">` : ""}</div>` : ""}
+    ${can("set") ? `<div class="row" style="margin-top:8px"><span class="mut">Dukaan ki photo (vendor ko sirf "Dukaan ki maloomat" share par jayegi):</span><input type="file" accept="image/*" onchange="licShopPhotoPick(this)">${shop.photo ? `<img src="${esc(shop.photo)}" alt="" style="height:44px;border-radius:8px">` : ""}</div>` : ""}
     <div class="row" style="margin-top:8px"><button class="ghost" onclick="licSyncNow()">Abhi sync karein</button>${licSyncErr ? `<span class="low">${esc(licSyncErr)}</span>` : ""}</div>
   </div>`;
 }
