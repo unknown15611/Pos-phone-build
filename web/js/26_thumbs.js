@@ -25,9 +25,12 @@ function thText(h) {
   try { return ((new DOMParser().parseFromString(raw, "text/html").documentElement.textContent) || "").replace(/\s+/g, " ").trim(); }
   catch (e) { return raw.replace(/\s+/g, " ").trim(); }
 }
-// pehle do lafzon ka pehla harf (ek lafz ho to pehle do harf), bara harf
+// pehle do lafzon ka pehla harf (ek lafz ho to pehle do harf), bara harf.
+// "(demo)" jaise bracket wala hissa aur number se shuru hone wale lafz initials mein nahi jatay (pehle "E(" ban raha tha).
 function thInitials(name) {
-  const w = String(name || "").trim().split(/\s+/).filter(Boolean);
+  const tokens = String(name || "").trim().replace(/\([^)]*\)/g, " ").split(/\s+/).filter(Boolean);
+  let w = tokens.filter(t => /^[A-Za-z\u00C0-\u024F\u0600-\u06FF]/.test(t));
+  if (!w.length) w = tokens.filter(t => /[A-Za-z0-9\u00C0-\u024F\u0600-\u06FF]/.test(t));
   if (!w.length) return "?";
   const s = w.length > 1 ? Array.from(w[0])[0] + Array.from(w[1])[0] : Array.from(w[0]).slice(0, 2).join("");
   return s.toUpperCase();
